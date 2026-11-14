@@ -77,6 +77,7 @@ internal sealed class WpfTextView : Panel, IWpfTextView, ITextView2
     private bool _isClosed;
     private bool _hasAggregateFocus;
     private bool _layoutQueued;
+    private bool _remeasureTextRight;
     private ITrackingSpan? _provisionalTextHighlight;
     private readonly SpaceReservationStack _spaceReservationStack;
 
@@ -615,7 +616,7 @@ internal sealed class WpfTextView : Panel, IWpfTextView, ITextView2
         double? viewportHeightOverride)
     {
         ThrowIfClosed();
-        if (relativeTo != ViewRelativePosition.Top && relativeTo != ViewRelativePosition.Bottom)
+        if (relativeTo is not ViewRelativePosition.Top and not ViewRelativePosition.Bottom)
         {
             throw new ArgumentOutOfRangeException(nameof(relativeTo));
         }
@@ -689,6 +690,12 @@ internal sealed class WpfTextView : Panel, IWpfTextView, ITextView2
             lines = BuildLines(source, anchorPosition, verticalDistance, relativeTo);
 
             double oldMaxTextRight = _maxTextRightCoordinate;
+            if (_remeasureTextRight)
+            {
+                _maxTextRightCoordinate = 0.0;
+                _remeasureTextRight = false;
+            }
+
             var visibleArea = new Rect(_viewportLeft, ViewportTop, _viewportWidth, _viewportHeight);
             foreach (var line in lines)
             {
@@ -842,14 +849,18 @@ internal sealed class WpfTextView : Panel, IWpfTextView, ITextView2
 
         // Gap prevention (the repositioning rules): the view never scrolls above the
         // start of the buffer, and scrolling past the end clamps with the last line
-        // still visible at the top of the viewport (the VS over-scroll limit).
+        // still visible at the top of the viewport (the VS over-scroll limit) — or at
+        // its bottom, where the view does not scroll beyond the last line.
         double shift = 0.0;
         var first = lines[0];
         var last = lines[^1];
         bool atBufferEnd = last.EndsAtEndOfVisualBuffer && last.IsLastTextViewLineForSnapshotLine;
-        if (atBufferEnd && last.Top < ViewportTop)
+        double lowestTop = _options.GetOptionValue(TextViewScrollOptions.ScrollBeyondLastLineId)
+            ? ViewportTop
+            : ViewportTop + _viewportHeight - last.Height;
+        if (atBufferEnd && last.Top < lowestTop)
         {
-            shift = ViewportTop - last.Top;
+            shift = lowestTop - last.Top;
         }
 
         if (shift != 0.0)
@@ -996,7 +1007,11 @@ internal sealed class WpfTextView : Panel, IWpfTextView, ITextView2
     private void InvalidateLineSource()
     {
         _lineSource = null;
-        _maxTextRightCoordinate = 0.0;
+
+        // Measured afresh by the next layout. Until then the old measure stands: what reads it in between — a
+        // horizontal scroll bar syncing on the same option change — would otherwise see the text collapse to
+        // nothing and its thumb jump to the full track and back.
+        _remeasureTextRight = true;
     }
 
     private void EnsureInitialLayout()

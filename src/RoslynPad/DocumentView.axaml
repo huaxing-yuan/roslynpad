@@ -30,6 +30,13 @@
                          IsVisible="{Binding IsRunning}" />
           </Grid>
         </Button>
+        <ToggleButton Classes="tool"
+                      Command="{Binding ToggleLiveModeCommand, Mode=OneTime}"
+                      IsChecked="{Binding IsLiveMode, Mode=OneWay}"
+                      AutomationProperties.Name="Live Mode"
+                      ToolTip.Tip="Toggle Live Mode (Alt+F5)">
+          <Image Source="{StaticResource Rocket}" />
+        </ToggleButton>
         <Button Classes="tool"
                 Command="{Binding TerminateCommand, Mode=OneTime}"
                 ToolTip.Tip="{OnPlatform Terminate process (Shift+F5), macOS=Terminate process (⇧ F5)}"
@@ -66,6 +73,13 @@
                 Command="{Binding SaveCommand, Mode=OneTime}"
                 ToolTip.Tip="{OnPlatform Save (Ctrl+S), macOS=Save (⌘ S)}">
           <Image Source="{StaticResource Save}" />
+        </Button>
+        <Button Classes="tool"
+                Command="{Binding MainViewModel.NewDocumentCommand, Mode=OneTime}"
+                CommandParameter="{Binding SourceCodeKind}"
+                AutomationProperties.Name="New Document"
+                ToolTip.Tip="New Document">
+          <Image Source="{Binding Converter={x:Static local:DocumentIconConverter.Instance}}" />
         </Button>
         <Button Classes="tool"
                 Command="{Binding OpenBuildPathCommand, Mode=OneTime}"

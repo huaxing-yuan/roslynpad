@@ -1,9 +1,9 @@
 <Project>
   <PropertyGroup>
     <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
-    <DefaultTargetFramework>net10.0</DefaultTargetFramework>
-    <LtsTargetFramework>net8.0</LtsTargetFramework>
-    <EarliestSupportedTargetFramework>net8.0</EarliestSupportedTargetFramework>
+    <DefaultTargetFramework>net11.0</DefaultTargetFramework>
+    <EarliestSupportedTargetFramework>net10.0</EarliestSupportedTargetFramework>
+    <TargetFrameworks Condition=" $(MSBuildProjectName.StartsWith('Morgania.')) and !$(MSBuildProjectName.StartsWith('Morgania.Demo')) ">$(DefaultTargetFramework);$(EarliestSupportedTargetFramework)</TargetFrameworks>
     <TargetFramework Condition=" '$(TargetFramework)' == '' and '$(TargetFrameworks)' == '' ">$(DefaultTargetFramework)</TargetFramework>
     <IsMacOS>$([System.OperatingSystem]::IsMacOS())</IsMacOS>
     <IsLinux>$([System.OperatingSystem]::IsLinux())</IsLinux>
@@ -18,7 +18,7 @@
     <CIBuildNumber Condition=" '$(BUILD_BUILDID)' != '' ">$(BUILD_BUILDID)</CIBuildNumber>
     <CIBuildNumber Condition=" '$(CIBuildNumber)' == '' and '$(GITHUB_RUN_NUMBER)' != '' ">$(GITHUB_RUN_NUMBER)</CIBuildNumber>
     <Version Condition=" '$(CIBuildNumber)' != '' ">$(Version).$(CIBuildNumber)</Version>
-    <RoslynPadVersion>22.1.0</RoslynPadVersion>
+    <RoslynPadVersion>22.2.0</RoslynPadVersion>
     <ApplicationVersion>$(RoslynPadVersion.Replace('.', ''))</ApplicationVersion>
     <ApplicationDisplayVersion>$(RoslynPadVersion)</ApplicationDisplayVersion>
     <LangVersion>latest</LangVersion>
@@ -42,6 +42,7 @@
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
     <ImplicitUsings>true</ImplicitUsings>
     <ValidateXcodeVersion>false</ValidateXcodeVersion>
+    <NoWarn>$(NoWarn);EnableGenerateDocumentationFile</NoWarn>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(GITHUB_ACTIONS)' == 'true' ">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
