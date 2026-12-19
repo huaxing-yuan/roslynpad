@@ -45,6 +45,8 @@ public class OpenDocumentViewModel : NotificationObject, IDisposable, IDocumentC
     private DocumentId? _documentId;
     private bool _restoreSuccessful;
     private SourceCodeKind? _sourceCodeKind;
+    private bool _isRestoreTrusted = true;
+    private Task<bool>? _restoreTrustPrompt;
 
     public string Id { get; }
     public string BuildPath { get; }
@@ -654,7 +656,19 @@ public class OpenDocumentViewModel : NotificationObject, IDisposable, IDocumentC
 
         _isInitialized = true;
 
-        UpdatePackages();
+        // Restoring evaluates the packages' build assets and loads their analyzers, so a downloaded
+        // document must be trusted first. An autosave copy carries no mark, so check the original too.
+        _isRestoreTrusted = Document is not { } document ||
+            !(DownloadMark.IsPresent(document.Path) || (document.IsAutoSave && DownloadMark.IsPresent(document.GetSavePath())));
+
+        if (_isRestoreTrusted)
+        {
+            UpdatePackages();
+        }
+        else
+        {
+            _ = EnsureRestoreTrustedAsync();
+        }
 
         TerminateCommand?.Execute();
     }
@@ -717,6 +731,11 @@ public class OpenDocumentViewModel : NotificationObject, IDisposable, IDocumentC
     private async Task RunAsync()
     {
         if (IsRunning || _executionHost is null || _executionHostParameters is null)
+        {
+            return;
+        }
+
+        if (!await EnsureRestoreTrustedAsync().ConfigureAwait(true))
         {
             return;
         }
@@ -797,8 +816,46 @@ public class OpenDocumentViewModel : NotificationObject, IDisposable, IDocumentC
 
     private OptimizationLevel OptimizationLevel => MainViewModel.Settings.OptimizeCompilation ? OptimizationLevel.Release : OptimizationLevel.Debug;
 
-    private void UpdatePackages(bool alwaysRestore = true) =>
-        _ = _executionHost?.UpdateReferencesAsync(alwaysRestore);
+    private void UpdatePackages(bool alwaysRestore = true)
+    {
+        if (_isRestoreTrusted)
+        {
+            _ = _executionHost?.UpdateReferencesAsync(alwaysRestore);
+        }
+    }
+
+    private async Task<bool> EnsureRestoreTrustedAsync()
+    {
+        if (_isRestoreTrusted)
+        {
+            return true;
+        }
+
+        // Opening and Run can both ask; share one prompt, and ask again on the next Run after a refusal.
+        var prompt = _restoreTrustPrompt ??= PromptRestoreTrustAsync();
+        var trusted = await prompt.ConfigureAwait(true);
+        _restoreTrustPrompt = null;
+        return trusted;
+    }
+
+    private async Task<bool> PromptRestoreTrustAsync()
+    {
+        var dialog = _serviceProvider.GetRequiredService<ITrustDocumentDialog>();
+        dialog.DocumentName = Document?.Name;
+        await dialog.ShowAsync().ConfigureAwait(true);
+        if (!dialog.IsTrusted)
+        {
+            return false;
+        }
+
+        _isRestoreTrusted = true;
+        if (_executionHost is not null)
+        {
+            await _executionHost.UpdateReferencesAsync(alwaysRestore: true).ConfigureAwait(true);
+        }
+
+        return true;
+    }
 
     private CancellationToken ResetCancellation()
     {
