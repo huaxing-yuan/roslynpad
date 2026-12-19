@@ -72,8 +72,12 @@
     <IgnoresAccessChecksTo Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\..\vendor\roslyn\src\LanguageServer\Protocol\Features\DecompiledSource\AssemblyResolver.cs"
-             Link="Roslyn\DecompiledSource\AssemblyResolver.cs" />
+    <!-- ICSharpCode.Decompiler 11.1+ added IAssemblyResolver.BeginSnapshot; null means "hold nothing",
+         which keeps the resolver's pre-11.1 behavior. -->
+    <PatchedCompile Include="..\..\vendor\roslyn\src\LanguageServer\Protocol\Features\DecompiledSource\AssemblyResolver.cs"
+                    UseRegex="true"
+                    Find="(internal sealed class AssemblyResolver : IAssemblyResolver\r?\n\{\r?\n)"
+                    ReplaceWith="$1    public global::System.IDisposable BeginSnapshot() =&gt; null;&#xA;&#xA;" />
     <Compile Include="..\..\vendor\roslyn\src\LanguageServer\Protocol\Features\DecompiledSource\CSharpCodeDecompilerDecompilationService.cs"
              Link="Roslyn\DecompiledSource\CSharpCodeDecompilerDecompilationService.cs" />
   </ItemGroup>
