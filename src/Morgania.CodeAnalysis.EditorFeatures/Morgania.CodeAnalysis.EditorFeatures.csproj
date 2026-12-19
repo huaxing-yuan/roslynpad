@@ -149,8 +149,6 @@
   <ItemGroup>
     <Compile Remove="../../vendor/roslyn/src/EditorFeatures/Core/SpellCheck/**/*.cs" />
     <Compile Remove="../../vendor/roslyn/src/EditorFeatures/Core/DocumentationComments/CopilotGenerateDocumentationCommentManager.cs" />
-    <Compile Remove="../../vendor/roslyn/src/EditorFeatures/Core/DocumentationComments/CopilotGenerateDocumentationCommentProvider.cs" />
-    <Compile Remove="../../vendor/roslyn/src/EditorFeatures/Core/DocumentationComments/DocumentationCommentSuggestion.cs" />
     <Compile Remove="../../vendor/roslyn/src/EditorFeatures/Core/InlineRename/UI/SmartRename/**/*.cs" />
     <!-- InlineHints adornment layer builds WPF tooltip/mouse UI; the data-tag layer is still compiled -->
     <Compile Remove="../../vendor/roslyn/src/EditorFeatures/Core/InlineHints/InlineHintsTagger.cs" />
@@ -170,8 +168,8 @@
     members public; the semantic-token schema substitutes its standalone modifier enum; and a regex
     patch extracts GetVsImageData from the otherwise dependency-heavy LSP Extensions file. A patched
     copy is generated into the intermediate directory and compiled instead of the original. The
-    patch task fails the build if the expected text is not found (e.g. after a Roslyn upgrade). File
-    names must be unique.
+    patch task (PatchCompileFiles in Directory.Build.targets) fails the build if the expected text is
+    not found (e.g. after a Roslyn upgrade). File names must be unique.
     NOTE: The Compile Remove must be in a static ItemGroup (not inside a Target) so that MSBuild
     correctly matches the glob-expanded items on all platforms, including Windows CI.
   -->
@@ -182,9 +180,6 @@
     <PatchedCompile Include="../../vendor/roslyn/src/EditorFeatures/Core/Suggestions/PreviewChanges/PreviewChangesCodeAction.cs"
                     Find="private protected override async Task&lt;ImmutableArray&lt;CodeActionOperation&gt;&gt; GetOperationsCoreAsync"
                     ReplaceWith="public override async Task&lt;ImmutableArray&lt;CodeActionOperation&gt;&gt; GetOperationsCoreAsync" />
-    <PatchedCompile Include="../../vendor/roslyn/src/EditorFeatures/Core/Suggestions/RefineUsingCopilot/RefineUsingCopilotCodeAction.cs"
-                    Find="internal override async Task&lt;bool&gt; TryApplyAsync"
-                    ReplaceWith="public override async Task&lt;bool&gt; TryApplyAsync" />
     <PatchedCompile Include="../../vendor/roslyn/src/LanguageServer/Protocol/Handler/SemanticTokens/SemanticTokensSchema.cs"
                     Find="SemanticTokens.TokenModifiers."
                     ReplaceWith="global::Microsoft.CodeAnalysis.LanguageServer.Handler.SemanticTokens.TokenModifiers." />
@@ -199,47 +194,6 @@
   <ItemGroup>
     <Compile Remove="@(PatchedCompile)" />
   </ItemGroup>
-
-  <UsingTask TaskName="PatchCompileFiles" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildBinPath)/Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
-      <OutputDirectory ParameterType="System.String" Required="true" />
-    </ParameterGroup>
-    <Task>
-      <Using Namespace="System.IO" />
-      <Using Namespace="System.Text.RegularExpressions" />
-      <Code Type="Fragment" Language="cs"><![CDATA[
-        Directory.CreateDirectory(OutputDirectory);
-        foreach (var file in Files)
-        {
-            var find = file.GetMetadata("Find");
-            var replaceWith = file.GetMetadata("ReplaceWith");
-            var text = File.ReadAllText(file.ItemSpec);
-            var useRegex = bool.TryParse(file.GetMetadata("UseRegex"), out var value) && value;
-            var found = useRegex ? Regex.IsMatch(text, find) : text.Contains(find);
-            if (!found)
-            {
-                Log.LogError("PatchedCompile pattern not found in '{0}': {1}", file.ItemSpec, find);
-                continue;
-            }
-            text = useRegex ? Regex.Replace(text, find, replaceWith) : text.Replace(find, replaceWith);
-            text = "// Auto-generated from " + file.ItemSpec + " (see PatchedCompile in the project file). Do not edit.\n" + text;
-            var destination = Path.Combine(OutputDirectory, Path.GetFileName(file.ItemSpec));
-            if (!File.Exists(destination) || File.ReadAllText(destination) != text)
-            {
-                File.WriteAllText(destination, text);
-            }
-        }
-      ]]></Code>
-    </Task>
-  </UsingTask>
-
-  <Target Name="GeneratePatchedCompile" BeforeTargets="CoreCompile" Condition="'@(PatchedCompile)' != ''">
-    <PatchCompileFiles Files="@(PatchedCompile)" OutputDirectory="$(IntermediateOutputPath)PatchedCompile" />
-    <ItemGroup>
-      <Compile Include="@(PatchedCompile->'$(IntermediateOutputPath)PatchedCompile/%(Filename)%(Extension)')" />
-    </ItemGroup>
-  </Target>
 
   <ItemGroup>
     <Using Include="Roslyn.Utilities" />

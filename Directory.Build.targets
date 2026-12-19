@@ -27,4 +27,47 @@
     <Copy SourceFiles="$(RepoRoot)src\RoslynPad.Runtime\bin\$(Configuration)\netstandard2.0\RoslynPad.Runtime.dll" DestinationFolder="$(PublishDir)\runtimes\netfx" />
     <Copy SourceFiles="@(RoslynPadBuildTasksFiles)" DestinationFolder="$(PublishDir)\BuildTasks" />
   </Target>
+  <!-- Build-time source patches for vendored files: a project lists PatchedCompile items (Find/ReplaceWith,
+       optional UseRegex) and compiles a patched copy from the intermediate directory instead of the original.
+       The build fails if the expected text is not found, so an upstream change can't silently drop a patch. -->
+  <UsingTask TaskName="PatchCompileFiles" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildBinPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <OutputDirectory ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Directory.CreateDirectory(OutputDirectory);
+        foreach (var file in Files)
+        {
+            var find = file.GetMetadata("Find");
+            var replaceWith = file.GetMetadata("ReplaceWith");
+            var text = File.ReadAllText(file.ItemSpec);
+            var useRegex = bool.TryParse(file.GetMetadata("UseRegex"), out var value) && value;
+            var found = useRegex ? Regex.IsMatch(text, find) : text.Contains(find);
+            if (!found)
+            {
+                Log.LogError("PatchedCompile pattern not found in '{0}': {1}", file.ItemSpec, find);
+                continue;
+            }
+            text = useRegex ? Regex.Replace(text, find, replaceWith) : text.Replace(find, replaceWith);
+            text = "// Auto-generated from " + file.ItemSpec + " (see PatchedCompile in the project file). Do not edit.\n" + text;
+            var destination = Path.Combine(OutputDirectory, Path.GetFileName(file.ItemSpec));
+            if (!File.Exists(destination) || File.ReadAllText(destination) != text)
+            {
+                File.WriteAllText(destination, text);
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="GeneratePatchedCompile" BeforeTargets="CoreCompile" Condition="'@(PatchedCompile)' != ''">
+    <PatchCompileFiles Files="@(PatchedCompile)" OutputDirectory="$(IntermediateOutputPath)PatchedCompile" />
+    <ItemGroup>
+      <Compile Include="@(PatchedCompile->'$(IntermediateOutputPath)PatchedCompile/%(Filename)%(Extension)')" />
+    </ItemGroup>
+  </Target>
 </Project>
